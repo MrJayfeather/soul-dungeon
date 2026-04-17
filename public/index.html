@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Soul Dungeon — Online Co-op</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#0a0a0f; color:#eee; font-family:'Segoe UI',sans-serif; overflow:hidden; }
+#ui { position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:10; }
+#canvas { display:block; }
+#hud { position:fixed; bottom:0; left:0; right:0; padding:12px 20px; display:flex; justify-content:space-between; align-items:flex-end; pointer-events:none; }
+.player-hud { background:rgba(0,0,0,0.75); border:1px solid rgba(255,255,255,0.15); border-radius:10px; padding:10px 14px; min-width:210px; }
+.hud-name { font-size:13px; font-weight:700; margin-bottom:6px; letter-spacing:0.5px; }
+.bar-wrap { margin-bottom:4px; }
+.bar-label { font-size:10px; color:#aaa; margin-bottom:2px; }
+.bar { height:10px; border-radius:5px; background:#1a1a2e; overflow:hidden; }
+.bar-fill { height:100%; border-radius:5px; transition:width 0.1s; }
+.hp-fill { background:linear-gradient(90deg,#c0392b,#e74c3c); }
+.xp-fill { background:linear-gradient(90deg,#8e44ad,#9b59b6); }
+.ability-fill { background:linear-gradient(90deg,#1a5276,#3498db); }
+.hud-weapon { font-size:11px; color:#f1c40f; margin-top:6px; }
+.hud-status { font-size:10px; color:#e74c3c; margin-top:3px; height:14px; }
+#top-hud { position:fixed; top:10px; left:50%; transform:translateX(-50%); text-align:center; pointer-events:none; }
+#wave-info { font-size:18px; font-weight:700; letter-spacing:2px; color:#f1c40f; text-shadow:0 0 10px #f39c12; }
+#score-info { font-size:13px; color:#bdc3c7; margin-top:2px; }
+#wave-announcement { position:fixed; top:40%; left:50%; transform:translate(-50%,-50%); font-size:42px; font-weight:900; color:#e74c3c; text-shadow:0 0 20px #c0392b,0 0 40px #c0392b; letter-spacing:4px; opacity:0; transition:opacity 0.3s; pointer-events:none; text-align:center; }
+#screen-overlay { position:fixed; top:0; left:0; width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(0,0,0,0.85); z-index:100; pointer-events:all; }
+#screen-overlay h1 { font-size:48px; font-weight:900; color:#e74c3c; text-shadow:0 0 20px #c0392b; margin-bottom:20px; letter-spacing:4px; }
+#screen-overlay p { font-size:18px; color:#bdc3c7; margin-bottom:12px; text-align:center; max-width:500px; }
+.btn { background:linear-gradient(135deg,#c0392b,#8e1a1a); border:none; color:#fff; font-size:16px; padding:14px 40px; border-radius:8px; cursor:pointer; margin:8px; font-weight:700; letter-spacing:1px; pointer-events:all; transition:transform 0.1s,box-shadow 0.1s; }
+.btn:hover { transform:scale(1.05); box-shadow:0 4px 20px rgba(192,57,43,0.5); }
+.btn.secondary { background:linear-gradient(135deg,#2c3e50,#1a252f); }
+.class-select { display:flex; gap:12px; margin:16px 0; flex-wrap:wrap; justify-content:center; }
+.class-card { background:rgba(255,255,255,0.08); border:2px solid transparent; border-radius:10px; padding:14px 20px; cursor:pointer; text-align:center; transition:all 0.2s; min-width:120px; pointer-events:all; }
+.class-card:hover { transform:translateY(-3px); background:rgba(255,255,255,0.15); }
+.class-card.selected { border-color:#f1c40f; background:rgba(241,196,15,0.15); }
+.class-card .icon { font-size:32px; margin-bottom:6px; }
+.class-card .name { font-size:14px; font-weight:700; }
+.class-card .stats { font-size:11px; color:#95a5a6; margin-top:4px; }
+.loc-select { display:flex; gap:12px; margin:12px 0; flex-wrap:wrap; justify-content:center; }
+.loc-card { background:rgba(255,255,255,0.08); border:2px solid transparent; border-radius:8px; padding:10px 18px; cursor:pointer; text-align:center; transition:all 0.2s; pointer-events:all; }
+.loc-card:hover { transform:translateY(-2px); }
+.loc-card.selected { border-color:#3498db; background:rgba(52,152,219,0.2); }
+#minimap { position:fixed; top:10px; right:10px; width:240px; height:160px; border:2px solid rgba(255,255,255,0.25); border-radius:8px; background:rgba(0,0,0,0.7); pointer-events:none; box-shadow:0 0 12px rgba(0,0,0,0.6); }
+#controls-hint { position:fixed; bottom:130px; left:10px; font-size:10px; color:rgba(255,255,255,0.3); pointer-events:none; line-height:1.8; }
+.damage-number { position:fixed; pointer-events:none; font-size:14px; font-weight:700; color:#e74c3c; text-shadow:1px 1px 2px #000; z-index:20; transition:all 0.8s; opacity:1; }
+#notification { position:fixed; top:70px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.8); border:1px solid #f1c40f; border-radius:8px; padding:8px 20px; font-size:14px; color:#f1c40f; opacity:0; transition:opacity 0.3s; pointer-events:none; z-index:50; }
+#pause-overlay { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); display:none; flex-direction:column; align-items:center; justify-content:center; z-index:80; backdrop-filter:blur(4px); pointer-events:all; }
+#pause-overlay h2 { font-size:52px; font-weight:900; color:#f1c40f; text-shadow:0 0 30px #f39c12; letter-spacing:6px; margin-bottom:16px; }
+#pause-overlay p { font-size:18px; color:#bdc3c7; margin-bottom:24px; }
+#pause-countdown { font-size:80px; font-weight:900; color:#e74c3c; text-shadow:0 0 40px #c0392b; line-height:1; display:none; }
+#pause-btn { position:fixed; top:14px; right:14px; background:rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.2); color:#fff; font-size:13px; padding:7px 16px; border-radius:7px; cursor:pointer; z-index:60; pointer-events:all; letter-spacing:1px; }
+#pause-btn:hover { background:rgba(255,255,255,0.1); }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="ui">
+  <div id="top-hud">
+    <div id="wave-info">Ожидание игрока...</div>
+    <div id="score-info">Счёт: 0</div>
+  </div>
+  <div id="hud">
+    <div class="player-hud" id="hud-p1" style="display:none">
+      <div class="hud-name" id="hud-p1-name">—</div>
+      <div class="bar-wrap"><div class="bar-label">HP</div><div class="bar"><div class="bar-fill hp-fill" id="bar-hp-p1" style="width:100%"></div></div></div>
+      <div class="bar-wrap"><div class="bar-label">XP</div><div class="bar"><div class="bar-fill xp-fill" id="bar-xp-p1" style="width:0%"></div></div></div>
+      <div class="bar-wrap"><div class="bar-label">Способность</div><div class="bar"><div class="bar-fill ability-fill" id="bar-ab-p1" style="width:100%"></div></div></div>
+      <div class="hud-weapon" id="hud-weapon-p1">Меч</div>
+      <div class="hud-status" id="hud-status-p1"></div>
+    </div>
+    <div class="player-hud" id="hud-p2" style="display:none">
+      <div class="hud-name" id="hud-p2-name">—</div>
+      <div class="bar-wrap"><div class="bar-label">HP</div><div class="bar"><div class="bar-fill hp-fill" id="bar-hp-p2" style="width:100%"></div></div></div>
+      <div class="bar-wrap"><div class="bar-label">XP</div><div class="bar"><div class="bar-fill xp-fill" id="bar-xp-p2" style="width:0%"></div></div></div>
+      <div class="bar-wrap"><div class="bar-label">Способность</div><div class="bar"><div class="bar-fill ability-fill" id="bar-ab-p2" style="width:100%"></div></div></div>
+      <div class="hud-weapon" id="hud-weapon-p2">Лук</div>
+      <div class="hud-status" id="hud-status-p2"></div>
+    </div>
+  </div>
+  <div id="wave-announcement"></div>
+  <canvas id="minimap"></canvas>
+  <div id="controls-hint">
+    WASD — движение<br>
+    ЛКМ — атака/стрельба<br>
+    E — способность<br>
+    F — подобрать оружие
+  </div>
+  <div id="notification"></div>
+  <button id="pause-btn" style="display:none" onclick="togglePause()">⏸ Пауза [P]</button>
+</div>
+<div id="pause-overlay">
+  <h2>ПАУЗА</h2>
+  <p id="pause-msg">Нажмите P или кнопку — начнётся отсчёт 3 сек перед продолжением</p>
+  <div id="pause-countdown"></div>
+</div>
+<div id="screen-overlay">
+  <h1>SOUL DUNGEON</h1>
+  <p>Кооператив на 2 игрока. Выберите класс и ждите второго игрока.</p>
+  <div class="class-select" id="class-select">
+    <div class="class-card selected" data-class="warrior">
+      <div class="icon">⚔️</div>
+      <div class="name">Воин</div>
+      <div class="stats">HP: 180 | Скорость: 160<br>Щит-удар (5s)</div>
+    </div>
+    <div class="class-card" data-class="archer">
+      <div class="icon">🏹</div>
+      <div class="name">Лучник</div>
+      <div class="stats">HP: 120 | Скорость: 220<br>Шторм стрел (8s)</div>
+    </div>
+    <div class="class-card" data-class="mage">
+      <div class="icon">🔮</div>
+      <div class="name">Маг</div>
+      <div class="stats">HP: 100 | Скорость: 190<br>Аркан-взрыв (6s)</div>
+    </div>
+    <div class="class-card" data-class="rogue">
+      <div class="icon">🗡️</div>
+      <div class="name">Плут</div>
+      <div class="stats">HP: 130 | Скорость: 250<br>Теневой удар (4s)</div>
+    </div>
+  </div>
+  <div style="font-size:13px;color:#95a5a6;margin:8px 0 4px">Локация:</div>
+  <div class="loc-select" id="loc-select">
+    <div class="loc-card selected" data-loc="dungeon">🏰 Подземелье</div>
+    <div class="loc-card" data-loc="forest">🌲 Тёмный Лес</div>
+    <div class="loc-card" data-loc="ruins">🗿 Руины</div>
+  </div>
+  <div id="waiting-msg" style="margin-top:16px; color:#f1c40f; font-size:16px; display:none">
+    ⏳ Ожидание второго игрока...
+  </div>
+  <button class="btn" id="btn-ready">Готов!</button>
+</div>
+
+<script>
+// ─── CLIENT ───────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const minimap = document.getElementById('minimap');
+const mctx = minimap.getContext('2d');
+
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
+window.addEventListener('resize', () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; });
+
+let ws;
+let myId = null;
+let roomInit = null;
+let players = {};
+let mobs = [];
+let bullets = [];
+let drops = [];
+let walls = [];
+let particles = [];
+let score = 0, wave = 0;
+let gameState = 'lobby'; // lobby, playing, defeat
+let isPaused = false;
+let currentLocation = 'dungeon';
+let locationData = null;
+let camera = { x: 0, y: 0 };
+let mapW = 2400, mapH = 1600;
+let waveCountdown = null;
+let selectedClass = 'warrior';
+let myReady = false;
+
+const keys = { up:false, down:false, left:false, right:false };
+let mouseX = 0, mouseY = 0;
+let lastShotTime = 0;
+let mouseDown = false;
+let WEAPONS_DATA = {};
+let CLASSES_DATA = {};
+
+const CLASS_ICONS = { warrior:'⚔️', archer:'🏹', mage:'🔮', rogue:'🗡️' };
+const CLASS_NAMES_RU = { warrior:'Воин', archer:'Лучник', mage:'Маг', rogue:'Плут' };
+const WEAPON_NAMES_RU = {
+  sword:'Меч', greataxe:'Великий Топор', dagger:'Кинжал',
+  bow:'Лук', crossbow:'Арбалет', firewand:'Огненный Жезл',
+  icewand:'Ледяной Жезл', shotgun:'Дробовик', rocketlauncher:'Ракетница',
+  poisonblade:'Клинок Яда', thunderstaff:'Посох Грома', flamethrower:'Огнемёт'
+};
+const MOB_NAMES_RU = {
+  goblin:'Гоблин', orc:'Орк', archer_mob:'Скелет-лучник',
+  witch:'Ведьма', golem:'Каменный Голем', bat:'Летучая мышь',
+  slime:'Слизень', dragon_boss:'ДРАКОН', lich_boss:'ЛИЧ'
+};
+const ABILITY_NAMES_RU = {
+  warrior:'Щит-Удар', archer:'Шторм Стрел', mage:'Аркан-Взрыв', rogue:'Теневой Удар'
+};
+const LOC_NAMES_RU = { dungeon:'Подземелье', forest:'Тёмный Лес', ruins:'Руины' };
+
+// ─── CONNECTION ───────────────────────────────────────────────────────────────
+function connect() {
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${window.location.host}`);
+  ws.onopen = () => { console.log('Connected'); };
+  ws.onmessage = (e) => { handleMsg(JSON.parse(e.data)); };
+  ws.onclose = () => { setTimeout(connect, 2000); };
+  ws.onerror = () => ws.close();
+}
+
+function send(msg) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); }
+
+function handleMsg(msg) {
+  switch(msg.type) {
+    case 'init':
+      myId = msg.playerId;
+      walls = msg.walls;
+      mapW = msg.mapW; mapH = msg.mapH;
+      WEAPONS_DATA = msg.weapons;
+      CLASSES_DATA = msg.classes;
+      currentLocation = msg.location;
+      locationData = msg.locationData;
+      console.log('My id:', myId, 'class:', msg.classKey);
+      break;
+
+    case 'playerJoined':
+      players[msg.playerId] = { id:msg.playerId, x:1200, y:800, hp:100, maxHp:100,
+        classKey:'warrior', color:msg.color, alive:true, facing:0,
+        abilityCooldown:0, weapon:'sword', level:1, xp:0, invincible:false,
+        poisoned:false, slowed:false, className:msg.className };
+      if (msg.playerId !== myId) showNotification(`Игрок 2 подключился!`);
+      break;
+
+    case 'playerLeft':
+      delete players[msg.playerId];
+      showNotification('Игрок отключился');
+      break;
+
+    case 'gameStart':
+      currentLocation = msg.location;
+      locationData = msg.locationData;
+      gameState = 'playing';
+      document.getElementById('screen-overlay').style.display = 'none';
+      document.getElementById('pause-btn').style.display = 'block';
+      generateVisualWalls();
+      showWaveAnnouncement('НАЧАЛО!', '#2ecc71');
+      break;
+
+    case 'state':
+      updateState(msg);
+      break;
+
+    case 'wave':
+      wave = msg.wave;
+      mobs = msg.mobs;
+      const isBoss = msg.isBoss;
+      showWaveAnnouncement(isBoss ? `ВОЛНА ${wave} — БОСС!` : `ВОЛНА ${wave}`, isBoss ? '#e74c3c' : '#f1c40f');
+      break;
+
+    case 'bulletsSpawned':
+      for (const b of msg.bullets) {
+        bullets.push({ ...b, traveled:0 });
+      }
+      break;
+
+    case 'bulletsRemoved':
+      const removeSet = new Set(msg.ids);
+      for (const id of removeSet) {
+        const b = bullets.find(x=>x.id===id);
+        if (b && b.aoe > 0) spawnAoeParticles(b.x, b.y, b.aoe, b.color);
+      }
+      bullets = bullets.filter(b => !removeSet.has(b.id));
+      break;
+
+    case 'mobHit':
+      spawnDamageNumber(msg.x, msg.y, msg.dmg, '#e74c3c');
+      spawnParticles(msg.x, msg.y, '#e74c3c', 4);
+      const hitMob = mobs.find(m=>m.id===msg.mobId);
+      if (hitMob) hitMob.hp = msg.hp;
+      break;
+
+    case 'mobDied':
+      mobs = mobs.filter(m=>m.id!==msg.mobId);
+      spawnParticles(msg.x, msg.y, '#f1c40f', 12);
+      spawnDamageNumber(msg.x, msg.y, `+${msg.xp}XP`, '#2ecc71');
+      break;
+
+    case 'playerHit':
+      const hp = players[msg.playerId];
+      if (hp) { hp.hp = msg.hp; spawnParticles(hp.x, hp.y, '#e74c3c', 6); }
+      break;
+
+    case 'playerDied':
+      if (players[msg.playerId]) players[msg.playerId].alive = false;
+      if (msg.playerId === myId) showNotification('Вы погибли!');
+      break;
+
+    case 'dropSpawned':
+      drops.push(msg.drop);
+      break;
+
+    case 'dropRemoved':
+      drops = drops.filter(d=>d.id!==msg.dropId);
+      break;
+
+    case 'playerWeapon':
+      if (players[msg.playerId]) players[msg.playerId].weapon = msg.weapon;
+      if (msg.playerId === myId) showNotification(`Подобрано: ${WEAPON_NAMES_RU[msg.weapon]||msg.weapon}`);
+      break;
+
+    case 'meleeHit':
+      for (const h of (msg.hits||[])) spawnParticles(h.x, h.y, '#e74c3c', 6);
+      break;
+
+    case 'ability':
+      handleAbilityVfx(msg);
+      break;
+
+    case 'levelUp':
+      if (msg.playerId === myId) showWaveAnnouncement(`Уровень ${msg.level}!`, '#9b59b6');
+      break;
+
+    case 'locationChanged':
+      currentLocation = msg.location;
+      // Update loc-card UI
+      document.querySelectorAll('.loc-card').forEach(c => {
+        c.classList.toggle('selected', c.dataset.loc === msg.location);
+      });
+      break;
+
+    case 'playerClass':
+      if (players[msg.playerId]) {
+        players[msg.playerId].classKey = msg.classKey;
+        players[msg.playerId].color = msg.color;
+        players[msg.playerId].weapon = msg.weapon;
+      }
+      if (msg.playerId !== myId) showNotification(`Игрок 2: ${CLASS_NAMES_RU[msg.classKey]||msg.classKey}`);
+      break;
+
+    case 'playerReady':
+      if (msg.playerId !== myId) showNotification('Игрок 2 готов! Ожидаем...');
+      break;
+
+    case 'paused':
+      isPaused = true;
+      document.getElementById('pause-overlay').style.display = 'flex';
+      document.getElementById('pause-countdown').style.display = 'none';
+      document.getElementById('pause-msg').textContent =
+        msg.by === myId ? 'Вы поставили паузу. Нажмите P чтобы продолжить (отсчёт 3 сек).'
+                        : 'Игрок 2 поставил паузу. Нажмите P чтобы продолжить (отсчёт 3 сек).';
+      document.getElementById('pause-btn').textContent = '▶ Продолжить [P]';
+      break;
+
+    case 'pauseCountdown':
+      document.getElementById('pause-overlay').style.display = 'flex';
+      document.getElementById('pause-msg').textContent = 'Продолжение через...';
+      const cd = document.getElementById('pause-countdown');
+      cd.style.display = 'block';
+      cd.textContent = Math.ceil(msg.ms / 1000) || '...';
+      break;
+
+    case 'unpaused':
+      isPaused = false;
+      document.getElementById('pause-overlay').style.display = 'none';
+      document.getElementById('pause-countdown').style.display = 'none';
+      document.getElementById('pause-btn').textContent = '⏸ Пауза [P]';
+      showNotification('Игра продолжается!');
+      break;
+
+    case 'gameOver':
+      gameState = msg.result;
+      showGameOver(msg);
+      break;
+  }
+}
+
+function updateState(msg) {
+  score = msg.score;
+  waveCountdown = msg.waveCountdown;
+  for (const ps of msg.players) {
+    if (!players[ps.id]) players[ps.id] = ps;
+    else Object.assign(players[ps.id], ps);
+  }
+  // Sync mobs: remove dead ones, update alive ones
+  const serverMobIds = new Set(msg.mobs.map(m => m.id));
+  mobs = mobs.filter(m => serverMobIds.has(m.id));
+  for (const ms of msg.mobs) {
+    let mob = mobs.find(m=>m.id===ms.id);
+    if (!mob) mobs.push(ms);
+    else Object.assign(mob, ms);
+  }
+  drops = msg.drops || drops;
+  wave = msg.wave || wave;
+  updateHUD();
+}
+
+// ─── VISUAL WALLS ─────────────────────────────────────────────────────────────
+let visualWalls = [];
+function generateVisualWalls() {
+  visualWalls = walls.map(w => ({
+    ...w,
+    shade: 0.7 + Math.random()*0.3,
+    cracks: Math.random() > 0.6,
+  }));
+}
+
+// ─── CAMERA ───────────────────────────────────────────────────────────────────
+function updateCamera() {
+  const me = players[myId];
+  if (!me) return;
+  const targetX = me.x - W/2;
+  const targetY = me.y - H/2;
+  camera.x += (targetX - camera.x) * 0.1;
+  camera.y += (targetY - camera.y) * 0.1;
+  camera.x = Math.max(0, Math.min(mapW - W, camera.x));
+  camera.y = Math.max(0, Math.min(mapH - H, camera.y));
+}
+
+// ─── PARTICLES ────────────────────────────────────────────────────────────────
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random()*Math.PI*2;
+    const speed = 50 + Math.random()*150;
+    particles.push({ x, y, vx:Math.cos(angle)*speed, vy:Math.sin(angle)*speed, life:1, maxLife:0.5+Math.random()*0.5, size:2+Math.random()*4, color });
+  }
+}
+
+function spawnAoeParticles(x, y, radius, color) {
+  for (let i = 0; i < 20; i++) {
+    const angle = Math.random()*Math.PI*2;
+    const r = Math.random()*radius;
+    particles.push({ x:x+Math.cos(angle)*r, y:y+Math.sin(angle)*r, vx:(Math.random()-0.5)*100, vy:(Math.random()-0.5)*100, life:1, maxLife:0.8, size:3+Math.random()*6, color });
+  }
+}
+
+const damageNumbers = [];
+function spawnDamageNumber(wx, wy, text, color) {
+  damageNumbers.push({ wx, wy, text, color, life:1, vy:-60, maxLife:1 });
+}
+
+function handleAbilityVfx(msg) {
+  switch(msg.kind) {
+    case 'shieldBash': spawnAoeParticles(msg.x, msg.y, 150, '#3498db'); break;
+    case 'arrowStorm': spawnAoeParticles(msg.x, msg.y, 80, '#f39c12'); break;
+    case 'arcaneSurge': spawnAoeParticles(msg.x, msg.y, 120, '#9b59b6'); break;
+    case 'shadowStrike': spawnParticles(msg.x, msg.y, '#2c3e50', 20); break;
+  }
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────────
+const BG_COLORS = { dungeon:'#1a1a2e', forest:'#0d2818', ruins:'#2d1b00' };
+const WALL_COLORS = { dungeon:'#2c3e50', forest:'#1a5c2a', ruins:'#5d4037' };
+const FLOOR_COLORS = { dungeon:'#16213e', forest:'#0b1f12', ruins:'#241500' };
+
+let lastTime = 0;
+function render(ts) {
+  requestAnimationFrame(render);
+  const dt = Math.min((ts - lastTime) / 1000, 0.05);
+  lastTime = ts;
+
+  if (gameState !== 'playing') { renderLobby(); return; }
+
+  updateCamera();
+
+  const bgColor = BG_COLORS[currentLocation] || '#1a1a2e';
+  const wallColor = WALL_COLORS[currentLocation] || '#2c3e50';
+  const floorColor = FLOOR_COLORS[currentLocation] || '#16213e';
+
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.translate(-camera.x, -camera.y);
+
+  // Floor tiles
+  ctx.fillStyle = floorColor;
+  ctx.fillRect(20, 20, mapW-40, mapH-40);
+  // Grid pattern
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 1;
+  for (let tx = 20; tx < mapW; tx += 60) {
+    ctx.beginPath(); ctx.moveTo(tx,20); ctx.lineTo(tx,mapH-20); ctx.stroke();
+  }
+  for (let ty = 20; ty < mapH; ty += 60) {
+    ctx.beginPath(); ctx.moveTo(20,ty); ctx.lineTo(mapW-20,ty); ctx.stroke();
+  }
+
+  // Walls
+  for (const w of (visualWalls.length ? visualWalls : walls)) {
+    ctx.fillStyle = wallColor;
+    ctx.fillRect(w.x, w.y, w.w, w.h);
+    // Top highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(w.x, w.y, w.w, 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(w.x, w.y+w.h-4, w.w, 4);
+  }
+
+  // Drops
+  for (const drop of drops) {
+    const t = Date.now()*0.003;
+    const fy = Math.sin(t + drop.id)*4;
+    ctx.save();
+    ctx.shadowBlur = 15; ctx.shadowColor = drop.color;
+    ctx.fillStyle = drop.color;
+    ctx.beginPath();
+    ctx.arc(drop.x, drop.y+fy, 10, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('W', drop.x, drop.y+fy+4);
+    ctx.restore();
+    // Label
+    const me = players[myId];
+    if (me) {
+      const dx = drop.x-me.x, dy = drop.y-me.y;
+      if (dx*dx+dy*dy < 60*60) {
+        ctx.fillStyle = '#f1c40f';
+        ctx.font = '11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`[F] ${WEAPON_NAMES_RU[drop.weaponKey]||drop.weaponKey}`, drop.x, drop.y+fy-16);
+      }
+    }
+  }
+
+  // Mobs
+  for (const mob of mobs) {
+    drawMob(mob);
+  }
+
+  // Bullets
+  updateAndDrawBullets(dt);
+
+  // Players
+  for (const pid in players) {
+    drawPlayer(players[pid]);
+  }
+
+  // Particles
+  updateAndDrawParticles(dt);
+
+  // Damage numbers
+  for (const d of damageNumbers) {
+    const sx = d.wx - camera.x;
+    const sy = d.wy - camera.y + (1-d.life)*(-60);
+    // drawn in world space below
+  }
+  updateWorldDamageNumbers(dt);
+
+  ctx.restore();
+
+  // Screen-space damage numbers
+  for (const d of damageNumbers) {
+    const sx = d.wx - camera.x;
+    const sy = d.wy - camera.y + (1-d.life)*(-80);
+    ctx.globalAlpha = d.life;
+    ctx.fillStyle = d.color;
+    ctx.font = `bold ${13 + (1-d.life)*6}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(d.text, sx, sy);
+    ctx.globalAlpha = 1;
+  }
+
+  renderMinimap();
+}
+
+function updateWorldDamageNumbers(dt) {
+  for (let i = damageNumbers.length-1; i >= 0; i--) {
+    damageNumbers[i].life -= dt * 1.5;
+    if (damageNumbers[i].life <= 0) damageNumbers.splice(i,1);
+  }
+}
+
+function drawMob(mob) {
+  const { x, y, color, size, hp, maxHp, type, name, stunned } = mob;
+  ctx.save();
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(x, y+size*0.8, size*0.8, size*0.3, 0, 0, Math.PI*2); ctx.fill();
+
+  if (stunned) {
+    ctx.shadowBlur = 20; ctx.shadowColor = '#f1c40f';
+  }
+
+  // Body
+  ctx.fillStyle = color;
+  if (type === 'dragon_boss' || type === 'lich_boss') {
+    ctx.shadowBlur = 30; ctx.shadowColor = color;
+    // Boss — hexagon shape
+    ctx.beginPath();
+    for (let i=0; i<6; i++) {
+      const a = (i/6)*Math.PI*2 - Math.PI/6;
+      const px = x + Math.cos(a)*size, py = y + Math.sin(a)*size;
+      i===0 ? ctx.moveTo(px,py) : ctx.lineTo(px,py);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth=2; ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth=1; ctx.stroke();
+  }
+
+  // Eyes
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(x-size*0.3, y-size*0.2, size*0.2, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x+size*0.3, y-size*0.2, size*0.2, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.arc(x-size*0.25, y-size*0.2, size*0.12, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x+size*0.35, y-size*0.2, size*0.12, 0, Math.PI*2); ctx.fill();
+
+  ctx.restore();
+
+  // HP bar
+  const bw = size*2.5, bh = 5;
+  const bx = x - bw/2, by = y - size - 12;
+  ctx.fillStyle = '#1a1a1a'; ctx.fillRect(bx, by, bw, bh);
+  const pct = Math.max(0, hp/maxHp);
+  const hpColor = pct > 0.5 ? '#2ecc71' : pct > 0.25 ? '#f39c12' : '#e74c3c';
+  ctx.fillStyle = hpColor; ctx.fillRect(bx, by, bw*pct, bh);
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth=1; ctx.strokeRect(bx, by, bw, bh);
+
+  // Name (boss only)
+  if (type.includes('boss')) {
+    ctx.fillStyle = '#e74c3c';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(MOB_NAMES_RU[type]||name, x, by-6);
+  }
+}
+
+function drawPlayer(player) {
+  const { x, y, color, alive, facing, invincible, classKey, weapon, poisoned, slowed } = player;
+  if (!alive) {
+    // Ghost effect
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI*2); ctx.fill();
+    ctx.globalAlpha = 1;
+    return;
+  }
+
+  ctx.save();
+  if (invincible) {
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = color;
+    ctx.globalAlpha = 0.7 + Math.sin(Date.now()*0.02)*0.3;
+  }
+  if (poisoned) { ctx.shadowBlur = 15; ctx.shadowColor = '#27ae60'; }
+  if (slowed) { ctx.shadowBlur = 15; ctx.shadowColor = '#3498db'; }
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath(); ctx.ellipse(x, y+18, 14, 5, 0, 0, Math.PI*2); ctx.fill();
+
+  // Body
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth=2; ctx.stroke();
+
+  // Class icon ring
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI*2); ctx.fill();
+  ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(CLASS_ICONS[classKey]||'?', x, y);
+
+  // Weapon direction indicator
+  const wx = x + Math.cos(facing)*22, wy = y + Math.sin(facing)*22;
+  ctx.strokeStyle = '#fff'; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(wx,wy); ctx.stroke();
+
+  ctx.restore();
+
+  // Player name tag
+  const isMe = player.id === myId;
+  ctx.fillStyle = isMe ? '#f1c40f' : '#3498db';
+  ctx.font = `bold 11px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(isMe ? `${CLASS_NAMES_RU[classKey]} (Вы)` : CLASS_NAMES_RU[classKey], x, y-22);
+}
+
+function updateAndDrawBullets(dt) {
+  for (let i = bullets.length-1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    ctx.save();
+    ctx.shadowBlur = 10; ctx.shadowColor = b.color;
+    if (b.aoe > 0) {
+      const pulse = 1 + Math.sin(Date.now()*0.015)*0.2;
+      ctx.fillStyle = b.color; ctx.globalAlpha = 0.8;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.size*pulse, 0, Math.PI*2); ctx.fill();
+    } else {
+      ctx.fillStyle = b.color;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.size, 0, Math.PI*2); ctx.fill();
+      // Trail
+      ctx.globalAlpha = 0.3;
+      ctx.beginPath(); ctx.arc(b.x - b.vx*dt*3, b.y - b.vy*dt*3, b.size*0.5, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function updateAndDrawParticles(dt) {
+  for (let i = particles.length-1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx*dt; p.y += p.vy*dt;
+    p.vy += 200*dt; // gravity
+    p.life -= dt/p.maxLife;
+    if (p.life <= 0) { particles.splice(i,1); continue; }
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size*p.life, 0, Math.PI*2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function renderLobby() {
+  const t = Date.now()*0.001;
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0,0,W,H);
+  // Animated stars
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  for (let i=0; i<80; i++) {
+    const sx = (i*137.5 % W), sy = (i*97.3 % H);
+    const pulse = 0.3+Math.abs(Math.sin(t+i))*0.7;
+    ctx.globalAlpha = pulse*0.4;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function renderMinimap() {
+  const mw = 240, mh = 160;
+  // Sync canvas pixel size with CSS size (fixes small/off-center content)
+  if (minimap.width !== mw) minimap.width = mw;
+  if (minimap.height !== mh) minimap.height = mh;
+
+  const scaleX = mw / mapW, scaleY = mh / mapH;
+
+  // Floor
+  mctx.fillStyle = FLOOR_COLORS[currentLocation] || '#16213e';
+  mctx.fillRect(0, 0, mw, mh);
+
+  // Walls
+  mctx.fillStyle = WALL_COLORS[currentLocation] || '#2c3e50';
+  for (const w of walls) mctx.fillRect(w.x*scaleX, w.y*scaleY, Math.max(1, w.w*scaleX), Math.max(1, w.h*scaleY));
+
+  // Drops
+  for (const drop of drops) {
+    mctx.fillStyle = '#f1c40f';
+    mctx.fillRect(drop.x*scaleX-2, drop.y*scaleY-2, 4, 4);
+  }
+
+  // Mobs
+  for (const mob of mobs) {
+    const isBoss = mob.type && mob.type.includes('boss');
+    mctx.fillStyle = isBoss ? '#e74c3c' : mob.color;
+    const s = isBoss ? 5 : 3;
+    mctx.fillRect(mob.x*scaleX - s/2, mob.y*scaleY - s/2, s, s);
+  }
+
+  // Players
+  for (const pid in players) {
+    const p = players[pid];
+    if (!p.alive) continue;
+    const isMe = pid === myId;
+    mctx.fillStyle = isMe ? '#f1c40f' : '#3498db';
+    mctx.beginPath();
+    mctx.arc(p.x*scaleX, p.y*scaleY, isMe ? 4 : 3, 0, Math.PI*2);
+    mctx.fill();
+    // White border for visibility
+    mctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    mctx.lineWidth = 1;
+    mctx.stroke();
+  }
+
+  // Camera viewport rect
+  mctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  mctx.lineWidth = 1;
+  mctx.strokeRect(camera.x*scaleX, camera.y*scaleY, W*scaleX, H*scaleY);
+
+  // Label
+  mctx.fillStyle = 'rgba(255,255,255,0.4)';
+  mctx.font = '9px sans-serif';
+  mctx.textAlign = 'left';
+  mctx.fillText('КАРТА', 4, 10);
+}
+
+// ─── HUD UPDATE ───────────────────────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('wave-info').textContent =
+    waveCountdown ? `Следующая волна: ${waveCountdown}с` :
+    wave > 0 ? `Волна ${wave}` : 'Ожидание...';
+  document.getElementById('score-info').textContent = `Счёт: ${score}`;
+
+  const pArr = Object.values(players);
+  for (let i = 0; i < 2; i++) {
+    const p = pArr[i];
+    const hudEl = document.getElementById(`hud-p${i+1}`);
+    if (!p) { if(hudEl) hudEl.style.display='none'; continue; }
+    if(hudEl) hudEl.style.display='';
+    const isMe = p.id === myId;
+    const nameEl = document.getElementById(`hud-p${i+1}-name`);
+    if (nameEl) nameEl.textContent = `${CLASS_ICONS[p.classKey]||''} ${CLASS_NAMES_RU[p.classKey]||p.classKey}${isMe?' (Вы)':''} Ур.${p.level||1}`;
+    if (nameEl) nameEl.style.color = p.color;
+
+    const hpBar = document.getElementById(`bar-hp-p${i+1}`);
+    if (hpBar) hpBar.style.width = `${Math.max(0,(p.hp/p.maxHp)*100)}%`;
+
+    const xpBar = document.getElementById(`bar-xp-p${i+1}`);
+    if (xpBar) { const xpPct = ((p.xp||0) % 100); xpBar.style.width = `${xpPct}%`; }
+
+    const abBar = document.getElementById(`bar-ab-p${i+1}`);
+    if (abBar) {
+      const cls = CLASSES_DATA[p.classKey];
+      const pct = cls ? Math.max(0, 1 - (p.abilityCooldown||0)/cls.abilityCooldown)*100 : 100;
+      abBar.style.width = `${pct}%`;
+    }
+
+    const wepEl = document.getElementById(`hud-weapon-p${i+1}`);
+    if (wepEl) wepEl.textContent = `🗡 ${WEAPON_NAMES_RU[p.weapon]||p.weapon||'—'}`;
+
+    const statEl = document.getElementById(`hud-status-p${i+1}`);
+    if (statEl) {
+      statEl.textContent = !p.alive ? '💀 ПОГИБ' : p.poisoned ? '☠ Яд' : p.slowed ? '❄ Заморожен' : '';
+    }
+  }
+}
+
+// ─── LOBBY UI ─────────────────────────────────────────────────────────────────
+document.querySelectorAll('.class-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('.class-card').forEach(c=>c.classList.remove('selected'));
+    card.classList.add('selected');
+    selectedClass = card.dataset.class;
+  });
+});
+
+document.querySelectorAll('.loc-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('.loc-card').forEach(c=>c.classList.remove('selected'));
+    card.classList.add('selected');
+    send({ type:'selectLocation', location: card.dataset.loc });
+  });
+});
+
+document.getElementById('btn-ready').addEventListener('click', () => {
+  if (!ws || ws.readyState !== 1) { showNotification('Подключение...'); return; }
+  document.getElementById('btn-ready').style.display = 'none';
+  document.getElementById('waiting-msg').style.display = '';
+  myReady = true;
+  send({ type:'ready', classKey: selectedClass });
+});
+
+// ─── INPUT ────────────────────────────────────────────────────────────────────
+const keyMap = {
+  KeyW:'up', ArrowUp:'up', KeyS:'down', ArrowDown:'down',
+  KeyA:'left', ArrowLeft:'left', KeyD:'right', ArrowRight:'right'
+};
+
+function togglePause() {
+  if (gameState !== 'playing') return;
+  send({ type:'pause' });
+}
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'KeyP') { togglePause(); return; }
+  if (keyMap[e.code]) {
+    keys[keyMap[e.code]] = true;
+    sendInput();
+  }
+  if (e.code === 'KeyE') { send({ type:'ability' }); }
+  if (e.code === 'KeyF') {
+    // Pick up weapon
+    const me = players[myId];
+    if (!me) return;
+    for (const drop of drops) {
+      const dx = drop.x-me.x, dy = drop.y-me.y;
+      if (dx*dx+dy*dy < 60*60) { send({ type:'pickWeapon', dropId: drop.id }); break; }
+    }
+  }
+});
+
+document.addEventListener('keyup', e => {
+  if (keyMap[e.code]) { keys[keyMap[e.code]] = false; sendInput(); }
+});
+
+canvas.addEventListener('mousemove', e => {
+  mouseX = e.clientX; mouseY = e.clientY;
+  const me = players[myId];
+  if (me) {
+    const wx = me.x - camera.x, wy = me.y - camera.y;
+    me.facing = Math.atan2(mouseY-wy, mouseX-wx);
+    send({ type:'input', keys, facing: me.facing });
+  }
+});
+
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) { mouseDown = true; }
+});
+canvas.addEventListener('mouseup', e => { if (e.button === 0) mouseDown = false; });
+
+function sendInput() {
+  const me = players[myId];
+  send({ type:'input', keys, facing: me ? me.facing : 0 });
+}
+
+// Auto-shoot on mouse hold
+setInterval(() => {
+  if (!mouseDown || gameState !== 'playing') return;
+  const me = players[myId];
+  if (!me || !me.alive) return;
+  const wx = me.x - camera.x, wy = me.y - camera.y;
+  const angle = Math.atan2(mouseY - wy, mouseX - wx);
+  send({ type:'shoot', angle });
+}, 80);
+
+// ─── NOTIFICATIONS ───────────────────────────────────────────────────────────
+let notifTimeout = null;
+function showNotification(text) {
+  const el = document.getElementById('notification');
+  el.textContent = text;
+  el.style.opacity = 1;
+  if (notifTimeout) clearTimeout(notifTimeout);
+  notifTimeout = setTimeout(() => el.style.opacity = 0, 2500);
+}
+
+function showWaveAnnouncement(text, color='#f1c40f') {
+  const el = document.getElementById('wave-announcement');
+  el.textContent = text;
+  el.style.color = color;
+  el.style.textShadow = `0 0 20px ${color}`;
+  el.style.opacity = 1;
+  setTimeout(() => el.style.opacity = 0, 2500);
+}
+
+function showGameOver(msg) {
+  const overlay = document.getElementById('screen-overlay');
+  overlay.innerHTML = `
+    <h1>${msg.result==='defeat'?'ПОРАЖЕНИЕ':'ПОБЕДА!'}</h1>
+    <p>Волна: ${msg.wave} | Счёт: ${msg.score}</p>
+    <button class="btn" onclick="location.reload()">Играть снова</button>
+  `;
+  overlay.style.display = 'flex';
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+updateHUD();
+requestAnimationFrame(render);
+connect();
+</script>
+</body>
+</html>
